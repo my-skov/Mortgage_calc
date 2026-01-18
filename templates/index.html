@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Ипотечный калькулятор</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script>
+        function formatNumberWithSpaces(x) {
+            return x.replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        }
+        function onInputFormat(e) {
+            let val = e.target.value.replace(/\s/g, '');
+            if (val) {
+                e.target.value = formatNumberWithSpaces(val);
+            }
+        }
+        function onBlurFormat(e) {
+            let val = e.target.value.replace(/\s/g, '');
+            if (val) {
+                e.target.value = formatNumberWithSpaces(val);
+            }
+        }
+        function toggleInstallment() {
+            const isInstallment = document.getElementById('installment').checked;
+            document.getElementById('rate-group').style.display = isInstallment ? 'none' : 'block';
+        }
+        function updateCreditAmount() {
+            const price = parseFloat(document.getElementById('price').value.replace(/\s/g, '')) || 0;
+            const down = parseFloat(document.getElementById('down_payment').value.replace(/\s/g, '')) || 0;
+            const credit = Math.max(price - down, 0);
+            document.getElementById('amount').value = credit.toLocaleString('ru-RU');
+        }
+        window.onload = function() {
+            toggleInstallment();
+            updateCreditAmount();
+            document.getElementById('price').addEventListener('input', onInputFormat);
+            document.getElementById('price').addEventListener('blur', onBlurFormat);
+            document.getElementById('down_payment').addEventListener('input', onInputFormat);
+            document.getElementById('down_payment').addEventListener('blur', onBlurFormat);
+            document.getElementById('early_payment').addEventListener('input', onInputFormat);
+            document.getElementById('early_payment').addEventListener('blur', onBlurFormat);
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <h1>Ипотечный калькулятор</h1>
+        <form method="post">
+            <div class="form-group">
+                <label>Стоимость недвижимости:</label>
+                <input type="text" id="price" name="price" required pattern="[0-9\s]+" value="{{ price|default('') }}" oninput="updateCreditAmount()">
+            </div>
+            <div class="form-group">
+                <label>Первоначальный взнос:</label>
+                <input type="text" id="down_payment" name="down_payment" required pattern="[0-9\s]+" value="{{ down_payment|default('') }}" oninput="updateCreditAmount()">
+            </div>
+            <div class="form-group">
+                <label>Сумма кредита:</label>
+                <input type="text" id="amount" name="amount" readonly value="{{ amount|default('') }}">
+            </div>
+            <div class="form-group">
+                <label>Срок (лет):</label>
+                <input type="number" name="years" required min="1" value="{{ years|default('') }}">
+            </div>
+            <div class="form-group" id="rate-group">
+                <label>Процентная ставка (%):</label>
+                <input type="number" name="rate" step="0.01" min="0" required value="{{ rate|default('') }}">
+            </div>
+            <div class="form-group">
+                <input type="checkbox" id="installment" name="installment" onclick="toggleInstallment()" {% if installment %}checked{% endif %}>
+                <label for="installment">Рассрочка (0%)</label>
+            </div>
+            <div class="form-group">
+                <label>Досрочные платежи:
+                    <span style="font-size:0.95em;color:#888;">(ежемесячная сумма, которая будет дополнительно вноситься к основному платежу)</span>
+                </label>
+                <input type="text" name="early_payment" id="early_payment" min="0" value="{{ early_payment|default('0') }}">
+                <select name="early_type">
+                    <option value="none" {% if early_type=='none' %}selected{% endif %}>Без досрочных</option>
+                    <option value="reduce_payment" {% if early_type=='reduce_payment' %}selected{% endif %}>Уменьшать платёж</option>
+                    <option value="reduce_term" {% if early_type=='reduce_term' %}selected{% endif %}>Уменьшать срок</option>
+                </select>
+            </div>
+            <button type="submit">Рассчитать</button>
+        </form>
+        {% if result %}
+        <div class="result">
+            <h2>Результаты</h2>
+            {{ result|safe }}
+            <form id="excelForm" method="post" action="/download" style="display:none;"></form>
+            <button type="button" class="excel-btn" onclick="downloadExcel()">Скачать в Excel</button>
+        </div>
+        <script>
+        function downloadExcel() {
+            const mainForm = document.querySelector('form[method="post"]');
+            const excelForm = document.getElementById('excelForm');
+            excelForm.innerHTML = '';
+            for (const el of mainForm.elements) {
+                if (el.name && el.value !== undefined) {
+                    if (el.type === 'checkbox') {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = el.name;
+                        input.value = el.checked ? '1' : '0';
+                        excelForm.appendChild(input);
+                    } else {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = el.name;
+                        input.value = el.value;
+                        excelForm.appendChild(input);
+                    }
+                }
+            }
+            excelForm.submit();
+        }
+        </script>
+        {% endif %}
+    </div>
+</body>
+</html> 
